@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>نظام حجوزات قاعة الفندق</title>
+<style>
+body { font-family: Arial, sans-serif; background:#fff; padding:20px; }
+.container { max-width:900px; margin:auto; }
+.box { border:2px solid #000; padding:20px; border-radius:10px; margin-bottom:20px; background:#fff; }
+h1,h2 { text-align:center; }
+label { font-weight:bold; display:block; margin:8px 0 3px; }
+input, select, textarea { width:100%; padding:10px; border:1px solid #000; border-radius:5px; margin-bottom:15px; }
+button { padding:10px 15px; background:#000; color:#fff; border:none; border-radius:5px; margin:5px; cursor:pointer; }
+button:hover { background:#333; }
+table { width:100%; border-collapse:collapse; margin-top:15px; }
+th,td { padding:10px; border:1px solid #000; text-align:center; }
+th { background:#eee; }
+.actions button { margin:2px; padding:6px 10px; }
+#clientPage { display:none; }
+.signature { height:80px; border-bottom:1px solid #000; margin-top:40px; text-align:center; line-height:80px; font-weight:bold; }
+/* إعدادات الطباعة */
+@media print { 
+    body * { visibility:hidden; } 
+    #clientPage, #clientPage * { visibility:visible; } 
+    #clientPage { position:absolute; top:0; left:0; width:100%; } 
+    #clientPage button { display:none; } /* إخفاء الأزرار أثناء الطباعة */
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<!-- قسم الحجز -->
+<div id="reservationSection" class="box">
+    <h1>نموذج حجز قاعة حفلات</h1>
+    <input type="hidden" id="editIndex">
+
+    <label>اسم العميل:</label>
+    <input id="clientName" type="text">
+
+    <label>رقم الجوال:</label>
+    <input id="clientPhone" type="text">
+
+    <label>نوع المناسبة:</label>
+    <select id="eventType">
+        <option value="">اختر نوع المناسبة</option>
+        <option>زواج</option>
+        <option>ملكة</option>
+        <option>تخرج</option>
+        <option>عيد ميلاد</option>
+        <option>اجتماع</option>
+    </select>
+
+    <label>عدد الحضور:</label>
+    <input id="guestCount" type="number" min="1">
+
+    <label>تاريخ المناسبة:</label>
+    <input id="eventDate" type="date">
+
+    <label>وقت البداية:</label>
+    <input id="startTime" type="time">
+
+    <label>وقت النهاية:</label>
+    <input id="endTime" type="time">
+
+    <label>ملاحظات:</label>
+    <textarea id="notes" rows="2"></textarea>
+
+    <button onclick="saveReservation()">حفظ الحجز</button>
+    <button onclick="clearForm()">مسح النموذج</button>
+</div>
+
+<!-- جدول الحجوزات -->
+<div class="box">
+    <h2>الحجوزات المسجلة</h2>
+    <table id="reservationsTable">
+        <thead>
+            <tr>
+                <th>رقم الحجز</th>
+                <th>اسم العميل</th>
+                <th>الجوال</th>
+                <th>المناسبة</th>
+                <th>الحضور</th>
+                <th>التاريخ</th>
+                <th>الوقت</th>
+                <th>إجراءات</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<!-- صفحة العميل -->
+<div id="clientPage" class="box">
+    <h1>بيانات الحجز</h1>
+    <p><strong>رقم الحجز:</strong> <span id="cpId"></span></p>
+    <p><strong>اسم العميل:</strong> <span id="cpName"></span></p>
+    <p><strong>الجوال:</strong> <span id="cpPhone"></span></p>
+    <p><strong>نوع المناسبة:</strong> <span id="cpType"></span></p>
+    <p><strong>عدد الحضور:</strong> <span id="cpGuests"></span></p>
+    <p><strong>التاريخ:</strong> <span id="cpDate"></span></p>
+    <p><strong>الوقت:</strong> <span id="cpTime"></span></p>
+    <p><strong>ملاحظات:</strong> <span id="cpNotes"></span></p>
+
+    <div class="signature">توقيع العميل</div>
+    <div class="signature">توقيع الفندق</div>
+
+    <button onclick="printClientPage()">طباعة</button>
+    <button onclick="backToReservations()">رجوع</button>
+</div>
+
+<script>
+let reservations = [];
+
+function generateID() { return "H-"+String(Date.now()).slice(-6); }
+
+function saveReservation() {
+    const name = document.getElementById("clientName").value.trim();
+    const phone = document.getElementById("clientPhone").value.trim();
+    const type = document.getElementById("eventType").value.trim();
+    const guests = document.getElementById("guestCount").value.trim();
+    const date = document.getElementById("eventDate").value.trim();
+    const start = document.getElementById("startTime").value.trim();
+    const end = document.getElementById("endTime").value.trim();
+
+    let missingFields = [];
+    if(!name) missingFields.push("اسم العميل");
+    if(!phone) missingFields.push("رقم الجوال");
+    if(!type) missingFields.push("نوع المناسبة");
+    if(!guests || isNaN(guests)) missingFields.push("عدد الحضور");
+    if(!date) missingFields.push("تاريخ المناسبة");
+    if(!start) missingFields.push("وقت البداية");
+    if(!end) missingFields.push("وقت النهاية");
+
+    if(missingFields.length > 0){
+        alert("يرجى تعبئة الحقول التالية:\n- " + missingFields.join("\n- "));
+        return;
+    }
+
+    const editIndex = document.getElementById("editIndex").value;
+    const reservation = {
+        id: editIndex ? reservations[editIndex].id : generateID(),
+        name, phone, type, guests,
+        date, start, end,
+        notes: document.getElementById("notes").value.trim()
+    };
+
+    if(editIndex){
+        reservations[editIndex] = reservation;
+        alert("تم تعديل الحجز بنجاح");
+    } else {
+        reservations.push(reservation);
+        alert("تم حفظ الحجز بنجاح");
+    }
+
+    clearForm();
+    loadReservations();
+}
+
+function clearForm() {
+    document.getElementById("editIndex").value="";
+    document.getElementById("clientName").value="";
+    document.getElementById("clientPhone").value="";
+    document.getElementById("eventType").value="";
+    document.getElementById("guestCount").value="";
+    document.getElementById("eventDate").value="";
+    document.getElementById("startTime").value="";
+    document.getElementById("endTime").value="";
+    document.getElementById("notes").value="";
+}
+
+function loadReservations() {
+    const table = document.querySelector("#reservationsTable tbody");
+    table.innerHTML = "";
+    reservations.forEach((r,i)=>{
+        table.innerHTML+=`<tr>
+        <td>${r.id}</td><td>${r.name}</td><td>${r.phone}</td><td>${r.type}</td><td>${r.guests}</td>
+        <td>${r.date}</td><td>${r.start} - ${r.end}</td>
+        <td class="actions">
+        <button onclick="editReservation(${i})">تعديل</button>
+        <button onclick="deleteReservation(${i})" style="background:#900;">حذف</button>
+        <button onclick="showClientPage(${i})" style="background:#006;">صفحة العميل</button>
+        </td></tr>`;
+    });
+}
+
+function editReservation(index){
+    const r = reservations[index];
+    document.getElementById("clientName").value=r.name;
+    document.getElementById("clientPhone").value=r.phone;
+    document.getElementById("eventType").value=r.type;
+    document.getElementById("guestCount").value=r.guests;
+    document.getElementById("eventDate").value=r.date;
+    document.getElementById("startTime").value=r.start;
+    document.getElementById("endTime").value=r.end;
+    document.getElementById("notes").value=r.notes;
+    document.getElementById("editIndex").value=index;
+    window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function deleteReservation(index){
+    if(!confirm("هل أنت متأكد من حذف هذا الحجز؟")) return;
+    reservations.splice(index,1);
+    loadReservations();
+}
+
+function showClientPage(index){
+    const r = reservations[index];
+    const dateObj = new Date(r.date);
+    const formattedDate = `${dateObj.getDate()}/${dateObj.getMonth()+1}/${dateObj.getFullYear()}`;
+
+    document.getElementById("cpId").innerText=r.id;
+    document.getElementById("cpName").innerText=r.name;
+    document.getElementById("cpPhone").innerText=r.phone;
+    document.getElementById("cpType").innerText=r.type;
+    document.getElementById("cpGuests").innerText=r.guests;
+    document.getElementById("cpDate").innerText=formattedDate;
+    document.getElementById("cpTime").innerText=r.start + " - " + r.end;
+    document.getElementById("cpNotes").innerText=r.notes;
+
+    document.getElementById("reservationSection").style.display="none";
+    document.getElementById("clientPage").style.display="block";
+}
+
+function backToReservations(){
+    document.getElementById("clientPage").style.display="none";
+    document.getElementById("reservationSection").style.display="block";
+}
+
+function printClientPage(){
+    window.print();
+}
+</script>
+</body>
+</html>
